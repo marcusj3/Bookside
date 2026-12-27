@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <AssemblyName>LibationCli</AssemblyName><UseAppHost>false</UseAppHost><DebugType>none</DebugType><Deterministic>true</Deterministic><OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <RestoreConfigFile>$(MSBuildThisFileDirectory)NuGet.Config</RestoreConfigFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(LibationDir)/AudibleApi.dll;$(LibationDir)/AudibleApi.Common.dll;$(LibationDir)/AudibleUtilities.dll;$(LibationDir)/Dinah.Core.dll;$(LibationDir)/LibationFileManager.dll;$(LibationDir)/Newtonsoft.Json.dll;$(LibationDir)/Serilog.dll;$(LibationDir)/System.Text.Json.dll;$(LibationDir)/System.Text.Encodings.Web.dll;$(LibationDir)/System.IO.Pipelines.dll" />
+  </ItemGroup>
+</Project>
