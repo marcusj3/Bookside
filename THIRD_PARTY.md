@@ -4,7 +4,7 @@ Bookside's original code uses the BSD 3-Clause license. The [source and build in
 
 | Component | Use and attribution |
 |---|---|
-| [Steam Deck Homebrew](https://github.com/SteamDeckHomebrew/decky-plugin-template) | Plugin template, BSD 3-Clause. The upstream notice is in LICENSE. |
+| [Steam Deck Homebrew](https://github.com/SteamDeckHomebrew/decky-plugin-template) | Plugin template, BSD 3-Clause. Original Copyright (c) 2022-2024, Steam Deck Homebrew. All rights reserved. See LICENSE for terms. |
 | [Decky API](https://github.com/SteamDeckHomebrew/loader-api) and [Decky UI](https://github.com/SteamDeckHomebrew/decky-frontend-lib) | SteamDeckHomebrew Team, LGPL-2.1. API code is bundled and the Decky loader provides UI components. See licenses/LGPL-2.1.txt. |
 | [React Icons](https://github.com/react-icons/react-icons) | MIT, kamijin_fanta and contributors. See licenses/React-Icons.txt. |
 | [Font Awesome Free 5](https://fontawesome.com/) | Icons by Fonticons, Inc., [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). SVGs adapted for React by React Icons, rendered at custom colors and sizes. |
