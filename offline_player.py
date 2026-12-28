@@ -279,7 +279,8 @@ def worker(path, resume, bookmark, event_fd=None, cloud=None, **options):
                 if play_as_toggle and command == "play":
                     command = "toggle"
             was_playing = audio.playing
-            transport(audio, command)
+            shelving = reply and command == "shelve"
+            transport(audio, "pause" if shelving else command)
             if not was_playing and audio.playing:
                 since = time.time_ns() // 1_000_000
             if media:
@@ -304,7 +305,10 @@ def worker(path, resume, bookmark, event_fd=None, cloud=None, **options):
                 writable = checkpoint(bookmark, position, updated) if applied else checkpoint(bookmark, position)
                 paused_at = position if writable and not audio.playing else None
                 saved = time.monotonic()
-            if was_playing and not audio.playing and writable:
+            # Preserve a paused bookmark's age. Retry a failed save before closing.
+            if shelving and not writable:
+                writable = checkpoint(bookmark, position, updated)
+            if (was_playing or shelving) and not audio.playing and writable:
                 report_position(event_fd, position, audio.length, since)
             if reply:
                 print(json.dumps(dict(status="Playing" if audio.playing else "Paused",
@@ -315,6 +319,8 @@ def worker(path, resume, bookmark, event_fd=None, cloud=None, **options):
                                       handoff=handoff,saved=writable,playAsToggle=play_as_toggle,mediaCount=media_count,lastMedia=last_media,
                                       seekForward=seek_forward,seekBack=seek_back,
                                       mediaKeys=bool(media and media.active))), flush=True)
+            if shelving and writable and not audio.playing:
+                return
             # Only pipe commands have a reply. A headset event must never leave a
             # stale JSON response waiting for the next Decky status request.
             command = media.wait() if media else ("pipe" if select.select([sys.stdin], [], [], 1)[0] else "")
