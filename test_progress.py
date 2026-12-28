@@ -251,6 +251,27 @@ class SyncNow(unittest.IsolatedAsyncioTestCase):
         self.send.assert_not_called()
         self.assertEqual(self.player.request.await_count,3)
 
+    def test_shelving_saves_once_and_retries_storage_failure(self):
+        from contextlib import redirect_stdout
+        import json
+        for commands,results in [("shelve",[True]),("pause shelve",[True]),("shelve shelve",[False,False,True])]:
+            audio=Mock(length=90)
+            audio.set_state.side_effect=lambda playing:setattr(audio,"playing",playing)
+            audio.seconds.return_value=12.345
+            audio.terminal.return_value=None
+            media=Mock(active=True)
+            media.wait.side_effect=["pipe"]*len(commands.split())
+            out=io.StringIO()
+            with patch.object(offline_player,"Audio",return_value=audio), patch.object(offline_player,"media_controls",return_value=media), patch.object(offline_player,"checkpoint",side_effect=results) as save, patch.object(offline_player,"report_position") as report, patch("sys.stdin",io.StringIO(commands.replace(" ","\n")+"\n")),redirect_stdout(out):
+                offline_player.worker("path",0,Path("sample"),event_fd=77)
+            states=list(map(json.loads,out.getvalue().splitlines()))
+            self.assertEqual(states[-1]["status"],"Paused")
+            self.assertTrue(states[-1]["saved"])
+            self.assertEqual(save.call_count,len(results))
+            if len(results)>1:
+                self.assertFalse(states[-2]["saved"])
+            self.assertEqual(report.call_count,2 if commands.startswith("pause") else 1)
+
     def test_sleep_preserves_position_age(self):
         import json
         from contextlib import redirect_stdout

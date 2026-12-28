@@ -2025,6 +2025,37 @@ class Plugin:
                 return "Playback unavailable. Try again."
             return ""
 
+    async def shelve_for_switch(self, session: str, book: str):
+        async with self.lock:
+            if not session or session != self.offline.cover_id or not self.offline.pid():
+                return "Player changed. Refresh My Library."
+            if self.manual_sync and not self.manual_sync.done():
+                return "Sync in progress. Try again when it finishes."
+            try:
+                # Revalidate the destination before interrupting the current book.
+                async with self.library_lock:
+                    snapshot = self.catalog
+                    if not snapshot or not snapshot.key_for(book) or snapshot.key_for(book) == self.offline.library_key:
+                        return "Library changed. Refresh My Library."
+                    files = await asyncio.to_thread(downloads,None,self.us_books if self.us_source==us_endpoint() else None)
+                    if not snapshot.resolve(book,files):
+                        return "Download unavailable. Refresh My Library."
+                    state = await self.offline.request("shelve")
+                    if state.get("status") != "Paused" or not state.get("saved"):
+                        return "Could not confirm your bookmark. Check storage and try again."
+                try:
+                    await self.mixer.reset()
+                finally:
+                    await self.offline.stop()
+                # Stop drains the final event. A slow cloud write may finish in
+                # the background, still keyed to the book that just closed.
+                task = self.progress.tasks.get(self.progress.current)
+                if task:
+                    await asyncio.wait({task},timeout=4)
+                return ""
+            except ERRORS:
+                return "Could not switch books. Refresh My Library and try again."
+
     async def play_local(self, book: str):
         async with self.lock:
             try:

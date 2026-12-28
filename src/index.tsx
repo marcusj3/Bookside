@@ -34,6 +34,7 @@ async function installBeta(offer:Update){
 const removeLocal=callable<[book:string],string>("remove_local");
 const downloadBook=callable<[book:string],string>("download_book");
 const downloadBytes=callable<[],number|null>("download_progress");
+const shelve=callable<[session:string,book:string],string>("shelve_for_switch");
 const playLocal=callable<[book:string],string>("play_local");
 const title="Bookside";
 function clock(sec:number){
@@ -240,7 +241,7 @@ type Page={covers?:CoverStatus,needsAudibleShortcut?:boolean,audible?:boolean,au
 const libraryPage=callable<[query:string,sort:string,offline:boolean,offset:number,refresh:boolean],Page>("library_page");
 const libraryCover=callable<[book:string],string>("library_cover");
 
-function BookRow({book,playback,opening,refreshArt,byline,disabled,busy,play,remove,download}:{book:Book,playback?:State,opening:boolean,refreshArt:boolean,byline:string,disabled:boolean,busy:boolean,remove:()=>void,play:()=>Promise<void>,download?:()=>void}){
+function BookRow({book,playback,opening,shelving,refreshArt,byline,disabled,busy,play,remove,download}:{book:Book,playback?:State,opening:boolean,shelving:boolean,refreshArt:boolean,byline:string,disabled:boolean,busy:boolean,remove:()=>void,play:()=>Promise<void>,download?:()=>void}){
   const [image,setImage]=useState("");
   const anchor=useRef<HTMLDivElement>(null);
   useEffect(()=>{
@@ -264,7 +265,7 @@ function BookRow({book,playback,opening,refreshArt,byline,disabled,busy,play,rem
   const duration=playback?.bookLength||book.duration;
   const pct=!playback&&book.finished?100:duration?Math.min(99,Math.floor(100*position/duration)):0;
   const action=playing?"Pause":playback||book.resume?"Resume":"Play";
-  const label=opening?"Fetching from library…":!book.offline?"Not downloaded":!playback&&book.finished?"Finished":
+  const label=opening?(shelving?"Placing your bookmark…":"Entering a new world…"):!book.offline?"Not downloaded":!playback&&book.finished?"Finished":
     action==="Play"?"Play offline":action+(duration?" · "+(pct?pct+"%":position?"<1%":"0%"):"");
   const square={width:50,height:50,borderRadius:6,flexShrink:0};
   const card=<div ref={anchor} style={{...style,display:"flex",gap:10,alignItems:"center",textAlign:"left",whiteSpace:"normal"}}>
@@ -292,7 +293,7 @@ function BookRow({book,playback,opening,refreshArt,byline,disabled,busy,play,rem
   return <div className="bookside-book">{book.offline?
     <Focusable flow-children="horizontal" style={{display:"flex",alignItems:"center"}}>
     <Button className="bookside-card" aria-busy={opening} style={{flex:1,minWidth:0,padding:8,height:"auto"}} disabled={disabled} onClick={play}
-      aria-label={[book.title,book.author,label].filter(Boolean).join(", ")} onOKActionDescription={action}>{card}</Button>
+      aria-label={[book.title,book.author,label].filter(Boolean).join(", ")} onOKActionDescription={opening?label:action}>{card}</Button>
     <Button className="bookside-trash" style={{display:"flex",alignItems:"center",justifyContent:"center",
         flex:"0 0 40px",width:40,minWidth:0,height:40,minHeight:0,marginRight:6,padding:0}} disabled={busy} onClick={remove}
       aria-label={"Remove download for "+book.title} onOKActionDescription="Remove download">
@@ -391,9 +392,10 @@ function Library({running,back,started,player,refreshPlayer}:{player:State,refre
   const [staged,setStaged]=useState<number|null>(null);
   const scanned=useRef(-1);
   const [refreshOpen,showRefresh]=useState(false);
-  const [opening,setOpening]=useState<string>();
+  const [opening,setOpening]=useState<{id:string,shelving:boolean}>();
   const {query,sort,offline,revision}=filter;
   function change(patch:Partial<typeof filter>){
+    if(opening)return;
     if(patch.sort||patch.query!==undefined||patch.offline!==undefined){collapse([]);openSeries(undefined);}
     showRefresh(false);setPage(undefined);say("");
     setFilter(old=>({...old,...patch}));
@@ -478,13 +480,18 @@ function Library({running,back,started,player,refreshPlayer}:{player:State,refre
     finally{setBusy(false);}
   }
   async function play(id:string){
-    if(busy||running)return;
-    setBusy(true);setOpening(id);say("");
+    if(busy)return;
+    setBusy(true);setOpening({id,shelving:running});say("");
     try{
+      if(running){
+        const problem=await shelve(player.session||"",id);
+        if(problem){say(problem);return;}
+        setOpening({id,shelving:false});
+      }
       const error=await playLocal(id);
       if(error)say(error);else started();
     }catch{say("Playback unavailable. Refresh and try again.");}
-    finally{setOpening(undefined);setBusy(false);}
+    finally{setOpening(undefined);setBusy(false);if(running)refreshPlayer();}
   }
   const half={flex:1,minWidth:0,padding:"6px 0"};
   async function trash(book:Book){
@@ -604,7 +611,7 @@ function Library({running,back,started,player,refreshPlayer}:{player:State,refre
     <div className="bookside-note" role="status">
       {message|| (busy&&!opening?"Working…":!page?"Loading books…":!page.total?
         query?"No matching books.":offline?"No downloads found.":"Add M4B, M4A or MP3 files to ~/Audiobooks or ~/Music/Libation/Books, then select Refresh.":
-        running?"Stop or close the player to switch books.":page.total+(page.total===1?" book":" books")+(offline?"":" · "+items.filter(b=>b.offline).length+" downloaded"))}
+        page.total+(page.total===1?" book":" books")+(offline?"":" · "+items.filter(b=>b.offline).length+" downloaded"))}
     </div>
     {sort==="series"&&page?.audible&&items.length>0&&!items.some(b=>b.series)&&!query&&!offline&&
       <PanelSectionRow><div style={style}>{page.audibleCount?"No series metadata. Check for an update in Bookside Audible US, then choose Refresh → Refresh Audible.":"Choose Refresh → Refresh Audible to load series."}</div></PanelSectionRow>}
@@ -626,9 +633,9 @@ function Library({running,back,started,player,refreshPlayer}:{player:State,refre
           </Button></PanelSectionRow>}
           {expanded&&books.map(book=>{
             const current=running&&!!player.session&&book.session===player.session;
-            return <BookRow playback={current?player:undefined} key={book.id} book={book} opening={opening===book.id} refreshArt={!!covers&&!covers.running}
+            return <BookRow playback={current?player:undefined} key={book.id} book={book} opening={opening?.id===book.id} shelving={!!opening?.shelving} refreshArt={!!covers&&!covers.running}
             byline={series?[book.number?"Book "+book.number:"",book.author].filter(Boolean).join(" · "):grouped?"":book.author}
-            disabled={busy||(running&&!current)} busy={busy} play={current?transport:()=>play(book.id)} remove={()=>selectRemoval(book)}
+            disabled={busy} busy={busy} play={current?transport:()=>play(book.id)} remove={()=>selectRemoval(book)}
             download={page.audible?()=>download(book):undefined}/>;})}
         </div>;
       })}
@@ -770,7 +777,7 @@ function Content(){
       </div>
     </PanelSection>
     {data.active&&data.mix&&<PanelSection title="Audio mixer"><Mixer mix={data.mix}/></PanelSection>}
-    <PanelSection title="Bookside · 1.2.2-beta.2">
+    <PanelSection title="Bookside · 1.2.2-beta.3">
       <div className="bookside-tools-stack">
         {action("Check for updates",checkBeta,checking||!!pending,"update",checking?"Checking…":"Check for updates")}
         {!checking&&offer.message&&<div style={style} role="status">

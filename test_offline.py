@@ -75,6 +75,49 @@ class OfflineTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(await self.plugin.library_transport(handle,command),"")
                 request.assert_awaited_with(command)
 
+    async def test_switch_checks_target_and_bookmark_before_stop(self):
+        player = self.plugin.offline
+        player.cover_id = "current"
+        player.library_key = "previous"
+        page = await self.plugin.library_page("","title",True,0,True)
+        book = page["items"][0]["id"]
+        switch = self.plugin.shelve_for_switch
+        with patch.object(player,"pid",return_value=42), patch.object(player,"request") as request, patch.object(player,"stop") as stop:
+            self.assertTrue(await switch("stale",book))
+            self.assertTrue(await switch("current","missing"))
+            player.library_key = self.plugin.catalog.key_for(book)
+            self.assertTrue(await switch("current",book))
+            player.library_key = "previous"
+            request.assert_not_awaited()
+            request.return_value = dict(saved=False,status="Paused")
+            self.assertIn("bookmark",await switch("current",book))
+            stop.assert_not_awaited()
+            request.return_value = dict(saved=True,status="Paused")
+            self.assertEqual(await switch("current",book),"")
+            request.assert_awaited_with("shelve")
+            stop.assert_awaited_once()
+            self.book.unlink()
+            self.assertIn("unavailable",await switch("current",book))
+            stop.assert_awaited_once()
+
+    async def test_switch_between_two_downloads_offline(self):
+        other = self.home/"Audiobooks"/"Another Book.m4b"
+        other.parent.mkdir()
+        other.write_bytes(b"sample")
+        player = self.plugin.offline
+        page = await self.plugin.library_page("","title",True,0,True)
+        a,b = page["items"]
+        running = []
+        async def start(title,path,*args):
+            self.assertFalse(running)
+            running.append(title)
+            return ""
+        with patch.object(player,"start",side_effect=start), patch.object(player,"stop",side_effect=running.clear), patch.object(player,"pid",side_effect=lambda:bool(running)), patch.object(player,"request",return_value=dict(saved=True,status="Paused")):
+            self.assertEqual(await self.plugin.play_local(a["id"]),"")
+            self.assertEqual(await self.plugin.shelve_for_switch(a["id"],b["id"]),"")
+            self.assertEqual(await self.plugin.play_local(b["id"]),"")
+            self.assertEqual(running,[b["title"]])
+
     async def test_catalog(self):
         (self.book.parent/"B000000000.m4a").write_bytes(b"revoked")
         choices = (await self.plugin.library_page("","continue",True,0,True))["items"]
