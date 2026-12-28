@@ -57,6 +57,11 @@ export const libraryStyles = `
   text-align:left;white-space:normal!important;height:auto!important;min-height:44px!important;
   padding:8px 4px!important;font-size:14px!important;font-weight:600!important}
 .bookside-library .bookside-book{background:var(--bs-card);border-radius:9px;margin-bottom:6px;overflow:hidden}
+@keyframes bookside-opening-spin{to{transform:rotate(360deg)}}
+.bookside-library button.bookside-card[aria-busy="true"]{opacity:1!important;color:var(--bs-text)!important}
+.bookside-opening{display:inline-flex;align-items:center;gap:5px;vertical-align:middle;color:var(--bs-accent)}
+.bookside-opening i{width:11px;height:11px;box-sizing:border-box;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:bookside-opening-spin .8s linear infinite}
+@media(prefers-reduced-motion:reduce){.bookside-opening i{display:none}}
 .bookside-library button.bookside-card{height:auto!important;padding:9px!important;text-align:left}
 .bookside-library .bookside-cached{flex:1;min-width:0;padding:9px;border-radius:8px}
 .bookside-library :is(button.bookside-trash,button.bookside-download){

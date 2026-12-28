@@ -22,7 +22,7 @@ def require(ok, message):
 def ask(text):
     print("\n"+text,flush=True)
     if shutil.which("kdialog"):
-        return subprocess.run(["kdialog","--title","Bookside 1.2.1","--yesno",text]).returncode==0
+        return subprocess.run(["kdialog","--title","Bookside 1.2.2-beta.1","--yesno",text]).returncode==0
     return input("Continue? [y/N] ").strip().lower()=="y"
 
 

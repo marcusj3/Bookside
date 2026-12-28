@@ -18,10 +18,11 @@ assert.deepEqual(sections([{series:"The Locked Tomb"},{series:"Mistborn"},{}],"s
 const jsx=(type,props)=>({type,props});
 const init='__DECKY_SECRET_INTERNALS_DO_NOT_USE_OR_YOU_WILL_BE_FIRED_deckyLoaderAPIInit';
 const calls=[];
-let fixture,coverState;
+let fixture,coverState,playGate;
 let samples=0,audible=false;
 let state=null, updateReply, needsAudibleShortcut=false, progressBytes=null, bookGate=null;
 globalThis.window={[init]:{connect:()=>({_version:3,callable:(name)=>async (...args)=>{calls.push([name,...args]);if(name==="remove_samples"){samples=0;return "Removed 2 sample books.";}
+if(name==="play_local"&&playGate)return playGate;
 if(name==="library_page"){
   const items=fixture??[
     {id:"opaque",title:"Example",author:"Reader",resume:63,duration:96,offline:true},
@@ -406,8 +407,25 @@ await buttons(render()).find(b=>b.children==="Move to Trash").onClick();
 assert.deepEqual(calls.at(-1),["remove_local","opaque"]);
 assert.equal(render().props.title,"My Library");
 console.log("Only downloaded books offer removal, with explicit confirmation.");
+panel=await loadPage();
 const card=find(playable.type(playable.props),n=>n.props?.onClick);
 assert.match(card.props["aria-label"],/Resume · 65%/);
+let finishPlay;
+playGate=new Promise(resolve=>{finishPlay=resolve;});
+const openingClick=card.props.onClick();
+const loadingRow=find(render(),n=>n.props?.book?.id==="opaque");
+const loadingCard=find(loadingRow.type(loadingRow.props),n=>n.props?.className==="bookside-card");
+assert.ok(loadingCard.props.disabled);
+assert.ok(loadingCard.props["aria-busy"]);
+assert.match(loadingCard.props["aria-label"],/Opening…/);
+assert.ok(find(loadingCard,n=>n.props?.className==="bookside-opening"));
+assert.equal(find(render(),n=>n.props?.book?.id==="cache").props.opening,false);
+finishPlay("Playback unavailable");
+await openingClick;
+assert.equal(find(render(),n=>n.props?.book?.id==="opaque").props.opening,false);
+assert.ok(JSON.stringify(render()).includes("Playback unavailable"));
+playGate=null;
+console.log("In-card opening state, other rows and recovery passed.");
 await card.props.onClick();
 assert.deepEqual(calls.at(-1),["play_local","opaque"]);
 assert.equal(browsing,false);
