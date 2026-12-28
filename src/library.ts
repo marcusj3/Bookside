@@ -1,4 +1,4 @@
-export type Book={id:string,title:string,author:string,offline:boolean,resume:number,duration:number|null,
+export type Book={session?:string,id:string,title:string,author:string,offline:boolean,resume:number,duration:number|null,
   recent?:number,series?:string,number?:string,surname?:string,finished?:boolean};
 export const sortOptions=[["continue","Recent"],["title","Title"],["author","Author"],["series","Series"]] as const;
 export type LibrarySort=typeof sortOptions[number][0];

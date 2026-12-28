@@ -1401,6 +1401,7 @@ class Offline:
         self.auto_bridge = False
         self.markers = []
         self.title = ""
+        self.library_key = None
         self.author = self.cover_id = self.image = ""
         self.error = ""
         self.lock = asyncio.Lock()
@@ -1858,6 +1859,11 @@ class Plugin:
             # Only offer the launcher when its Desktop entry is missing.
             if not os.path.lexists(desktop_path("Audible US")):
                 page["needsAudibleShortcut"]=True
+            # Row handles are regenerated on refresh. Only expose the opaque player handle.
+            if self.offline.library_key and self.offline.pid():
+                for row in page["items"]:
+                    if row["offline"] and self.catalog.key_for(row["id"]) == self.offline.library_key:
+                        row["session"] = self.offline.cover_id
             if self.catalog.samples:
                 page["samples"]=self.catalog.samples
             return page
@@ -2011,6 +2017,14 @@ class Plugin:
             except ERRORS:
                 return "Could not complete the download. Check storage, connection and the Audible US service."
 
+    async def library_transport(self, session: str, command: str):
+        async with self.lock:
+            if not session or session != self.offline.cover_id or not self.offline.pid():
+                return "Player changed. Refresh My Library."
+            if command not in ("play","pause") or not await self.offline.request(command):
+                return "Playback unavailable. Try again."
+            return ""
+
     async def play_local(self, book: str):
         async with self.lock:
             try:
@@ -2026,6 +2040,7 @@ class Plugin:
                 await self.mixer.reset()
                 title,author = snapshot.display_for(book)
                 self.offline.author = author
+                self.offline.library_key = snapshot.key_for(book)
                 self.offline.cover_id = book
                 self.offline.image = await asyncio.to_thread(library_cover,snapshot.key_for(book))
                 play_key = await asyncio.to_thread(verified_play_key,snapshot.key_for(book),entry[1],not self.us_books)
@@ -2062,6 +2077,7 @@ class Plugin:
                     state = await self.offline.request("status")
                     if state:
                         item.update(state,active=True,offline=True,book=self.offline.title,autoBridge=self.offline.auto_bridge)
+                        item.update(session=self.offline.cover_id,bookPosition=state["position"],bookLength=state["length"])
                         item.update(chapter_view(self.offline.markers,state))
                         item.update(remaining_time(self.offline.markers,state))
                         item["canSync"] = bool(self.progress.current)
