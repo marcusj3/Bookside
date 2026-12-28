@@ -58,6 +58,23 @@ class OfflineTests(unittest.IsolatedAsyncioTestCase):
             write.assert_called_once_with(endpoint,self.book.stem,1500,60000,120,True)
             self.assertIn("confirmed",self.plugin.progress.message)
 
+    async def test_library_transport_after_refresh(self):
+        offline = self.plugin.offline
+        page = await self.plugin.library_page("","title",True,0,True)
+        handle = page["items"][0]["id"]
+        with patch.object(offline,"start",return_value=""):
+            self.assertEqual(await self.plugin.play_local(handle),"")
+        with patch.object(offline,"pid",return_value=123), patch.object(offline,"request",return_value={"status":"Paused"}) as request:
+            row = (await self.plugin.library_page("","title",True,0,True))["items"][0]
+            self.assertNotEqual(handle,row["id"])
+            self.assertEqual(row["session"],handle)
+            self.assertTrue(await self.plugin.library_transport("stale","pause"))
+            self.assertTrue(await self.plugin.library_transport(handle,"stop"))
+            request.assert_not_awaited()
+            for command in ("pause","play"):
+                self.assertEqual(await self.plugin.library_transport(handle,command),"")
+                request.assert_awaited_with(command)
+
     async def test_catalog(self):
         (self.book.parent/"B000000000.m4a").write_bytes(b"revoked")
         choices = (await self.plugin.library_page("","continue",True,0,True))["items"]
